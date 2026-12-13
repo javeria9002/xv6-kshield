@@ -104,6 +104,9 @@ extern uint64 sys_mkdir(void);
 extern uint64 sys_close(void);
 extern uint64 sys_sync(void);
 
+extern uint64 sys_ks_login(void);
+extern uint64 sys_ks_whoami(void);
+
 // An array mapping syscall numbers from syscall.h
 // to the function that handles the system call.
 static uint64 (*syscalls[])(void) = {
@@ -130,6 +133,8 @@ static uint64 (*syscalls[])(void) = {
   [SYS_mkdir]   = sys_mkdir,
   [SYS_close]   = sys_close,
   [SYS_sync]    = sys_sync,
+  [SYS_ks_login]  = sys_ks_login,
+  [SYS_ks_whoami] = sys_ks_whoami,
   // clang-format on
 };
 

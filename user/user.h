@@ -26,6 +26,10 @@ int pause(int);
 int uptime(void);
 int sync(void);
 
+// K-SHIELD
+int ks_login(const char *, const char *);
+int ks_whoami(char *);
+
 // ulib.c
 int stat(const char *, struct stat *);
 char *strcpy(char *, const char *);
