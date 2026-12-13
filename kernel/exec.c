@@ -6,6 +6,7 @@
 #include "proc.h"
 #include "defs.h"
 #include "elf.h"
+#include "kshield.h"
 
 static int loadseg(pde_t *, uint64, struct inode *, uint, uint);
 
@@ -44,6 +45,10 @@ kexec(char *path, char **argv)
     return -1;
   }
   ilock(ip);
+
+  // K-SHIELD: running a protected file needs the read permission.
+  if (ks_check(ip, KS_READ) < 0)
+    goto bad;
 
   // Read the ELF header.
   if (readi(ip, 0, (uint64)&elf, 0, sizeof(elf)) != sizeof(elf))

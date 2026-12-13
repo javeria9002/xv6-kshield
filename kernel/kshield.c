@@ -152,6 +152,54 @@ kshield_protect_system(void)
     addrule(sys[i], 1);
 }
 
+// The heart of the project: may the current process do `want` to this file?
+// Returns 0 to allow and -1 to deny. The caller holds ip's lock.
+int
+ks_check(struct inode *ip, int want)
+{
+  int u = myproc()->uid;
+  int system, ok;
+  char name[KS_NAME];
+  char *action = (want & KS_DELETE) ? "delete"
+                 : (want & KS_WRITE) ? "write" : "read";
+
+  acquire(&kslock);
+  struct ks_rule *r = findrule(ip->dev, ip->inum);
+  if (r == 0) {                          // not protected
+    release(&kslock);
+    return 0;
+  }
+  system = r->system;
+  safestrcpy(name, r->name, KS_NAME);
+  if (isadmin())
+    ok = 1;
+  else if (system)                       // everyone may run and read programs
+    ok = want == KS_READ;
+  else
+    ok = u != KS_NOBODY && (r->perm[u] & want) == want;
+  release(&kslock);
+
+  if (!system || !ok)
+    ks_log(action, name, ok);
+  if (!ok)
+    printk("K-SHIELD: ACCESS DENIED (%s %s)\n", action, name);
+  else if (!system && !isadmin())
+    printk("K-SHIELD: access granted (%s %s)\n", action, name);
+  return ok ? 0 : -1;
+}
+
+// A file was deleted for good: drop its rule so a new file that reuses
+// the same inode number does not inherit it.
+void
+ks_forget(uint dev, uint inum)
+{
+  acquire(&kslock);
+  struct ks_rule *r = findrule(dev, inum);
+  if (r)
+    r->used = 0;
+  release(&kslock);
+}
+
 // ks_login(name, password): the only way to gain an identity.
 uint64
 sys_ks_login(void)

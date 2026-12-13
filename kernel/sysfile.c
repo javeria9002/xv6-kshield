@@ -15,6 +15,7 @@
 #include "sleeplock.h"
 #include "file.h"
 #include "fcntl.h"
+#include "kshield.h"
 
 // Fetch the nth word-sized system call argument as a file descriptor
 // and return both the descriptor and the corresponding struct file.
@@ -227,6 +228,13 @@ sys_unlink(void)
 
   if (ip->nlink < 1)
     panic("unlink: nlink < 1");
+  // K-SHIELD: deleting needs delete permission on the file itself.
+  if (ks_check(ip, KS_DELETE) < 0) {
+    iunlockput(ip);
+    iunlockput(dp);
+    end_op();
+    return -1;
+  }
   if (ip->type == T_DIR && !isdirempty(ip)) {
     iunlockput(ip);
     goto bad;
@@ -243,6 +251,8 @@ sys_unlink(void)
 
   ip->nlink--;
   iupdate(ip);
+  if (ip->nlink == 0)
+    ks_forget(ip->dev, ip->inum);  // K-SHIELD
   iunlockput(ip);
 
   end_op();
@@ -352,11 +362,25 @@ sys_open(void)
       return -1;
     }
     ilock(ip);
-    if (ip->type == T_DIR && omode != O_RDONLY) {
+      if (ip->type == T_DIR && omode != O_RDONLY && omode != O_STAT) {
       iunlockput(ip);
       end_op();
       return -1;
     }
+  }
+
+  // K-SHIELD: check before the file is opened or emptied.
+  int want = 0;
+  if (!(omode & O_STAT)) {
+    if (!(omode & O_WRONLY))
+      want |= KS_READ;
+    if (omode & (O_WRONLY | O_RDWR | O_TRUNC))
+      want |= KS_WRITE;
+  }
+  if (want && ks_check(ip, want) < 0) {
+    iunlockput(ip);
+    end_op();
+    return -1;
   }
 
   if (ip->type == T_DEVICE && (ip->major < 0 || ip->major >= NDEV)) {
@@ -383,8 +407,12 @@ sys_open(void)
   f->ip = ip;
   f->readable = !(omode & O_WRONLY);
   f->writable = (omode & O_WRONLY) || (omode & O_RDWR);
+  if (omode & O_STAT) {        // K-SHIELD: a handle for fstat() only
+    f->readable = 0;
+    f->writable = 0;
+  }
 
-  if ((omode & O_TRUNC) && ip->type == T_FILE) {
+  if ((omode & O_TRUNC) && !(omode & O_STAT) && ip->type == T_FILE) {
     itrunc(ip);
   }
 
