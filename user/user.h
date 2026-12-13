@@ -30,6 +30,17 @@ int sync(void);
 int ks_login(const char *, const char *);
 int ks_whoami(char *);
 
+int ks_useradd(const char *, const char *, int);
+int ks_setrole(const char *, int);
+int ks_protect(const char *);
+int ks_unprotect(const char *);
+int ks_grant(const char *, const char *, int);
+int ks_revoke(const char *, const char *, int);
+struct ks_info;
+struct ks_event;
+int ks_status(int, struct ks_info *);
+int ks_audit(int, struct ks_event *);
+
 // ulib.c
 int stat(const char *, struct stat *);
 char *strcpy(char *, const char *);

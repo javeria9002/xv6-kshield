@@ -107,6 +107,15 @@ extern uint64 sys_sync(void);
 extern uint64 sys_ks_login(void);
 extern uint64 sys_ks_whoami(void);
 
+extern uint64 sys_ks_useradd(void);
+extern uint64 sys_ks_setrole(void);
+extern uint64 sys_ks_protect(void);
+extern uint64 sys_ks_unprotect(void);
+extern uint64 sys_ks_grant(void);
+extern uint64 sys_ks_revoke(void);
+extern uint64 sys_ks_status(void);
+extern uint64 sys_ks_audit(void);
+
 // An array mapping syscall numbers from syscall.h
 // to the function that handles the system call.
 static uint64 (*syscalls[])(void) = {
@@ -135,6 +144,14 @@ static uint64 (*syscalls[])(void) = {
   [SYS_sync]    = sys_sync,
   [SYS_ks_login]  = sys_ks_login,
   [SYS_ks_whoami] = sys_ks_whoami,
+  [SYS_ks_useradd]   = sys_ks_useradd,
+  [SYS_ks_setrole]   = sys_ks_setrole,
+  [SYS_ks_protect]   = sys_ks_protect,
+  [SYS_ks_unprotect] = sys_ks_unprotect,
+  [SYS_ks_grant]     = sys_ks_grant,
+  [SYS_ks_revoke]    = sys_ks_revoke,
+  [SYS_ks_status]    = sys_ks_status,
+  [SYS_ks_audit]     = sys_ks_audit,
   // clang-format on
 };
 

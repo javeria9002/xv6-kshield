@@ -527,6 +527,7 @@ forkret(void)
     // regular process (e.g., because it calls sleep), and thus cannot
     // be run from main().
     fsinit(ROOTDEV);
+    kshield_protect_system();   // K-SHIELD
 
     // We can invoke kexec() now that file system is initialized.
     // Put the return value (argc) of kexec into a0.

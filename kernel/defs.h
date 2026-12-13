@@ -184,6 +184,7 @@ void            virtio_disk_intr(void);
 
 // kshield.c
 void            kshield_init(void);
+void            kshield_protect_system(void);
 
 // number of elements in fixed-size array
 #define NELEM(x) (sizeof(x) / sizeof((x)[0]))

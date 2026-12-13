@@ -1,4 +1,4 @@
-// K-SHIELD security manager. Everything here runs in kernel mode.
+//K-SHIELD security manager. Everything here runs in kernel mode.
 #include "types.h"
 #include "param.h"
 #include "riscv.h"
@@ -43,6 +43,115 @@ finduser(char *name)
   return -1;
 }
 
+static int
+isadmin(void)
+{
+  int u = myproc()->uid;
+  return u != KS_NOBODY && users[u].role == KS_ADMIN;
+}
+
+static struct ks_rule rules[KS_MAXRULE];
+static struct ks_event events[KS_MAXLOG];
+static int nevents;
+
+// Add one entry to the audit log (oldest entries are overwritten).
+static void
+ks_log(char *action, char *target, int allowed)
+{
+  int u = myproc()->uid;
+  acquire(&kslock);
+  struct ks_event *e = &events[nevents % KS_MAXLOG];
+  e->seq = ++nevents;
+  e->allowed = allowed;
+  safestrcpy(e->user, u == KS_NOBODY ? "nobody" : users[u].name, KS_NAME);
+  safestrcpy(e->action, action, KS_NAME);
+  safestrcpy(e->target, target, KS_NAME);
+  release(&kslock);
+}
+
+// Every management call starts here.
+static int
+need_admin(char *action)
+{
+  if (isadmin())
+    return 0;
+  ks_log(action, "-", 0);
+  printk("K-SHIELD: ACCESS DENIED, admin privileges required\n");
+  return -1;
+}
+
+// Caller holds kslock.
+static struct ks_rule *
+findrule(uint dev, uint inum)
+{
+  for (int i = 0; i < KS_MAXRULE; i++)
+    if (rules[i].used && rules[i].dev == dev && rules[i].inum == inum)
+      return &rules[i];
+  return 0;
+}
+
+// Turn a path into the file's identity. Only ordinary files qualify.
+static int
+lookup(char *path, uint *dev, uint *inum)
+{
+  struct inode *ip;
+  int ok;
+
+  begin_op();
+  if ((ip = namei(path)) == 0) {
+    end_op();
+    return -1;
+  }
+  ilock(ip);
+  ok = ip->type == T_FILE || ip->type == T_DEVICE;
+  *dev = ip->dev;
+  *inum = ip->inum;
+  iunlockput(ip);
+  end_op();
+  return ok ? 0 : -1;
+}
+
+static int
+addrule(char *path, int system)
+{
+  uint dev, inum;
+  int r = -1;
+
+  if (lookup(path, &dev, &inum) < 0)
+    return -1;
+  acquire(&kslock);
+  if (findrule(dev, inum)) {
+    r = 0;                              // already protected
+  } else {
+    for (int i = 0; i < KS_MAXRULE; i++) {
+      if (!rules[i].used) {
+        memset(&rules[i], 0, sizeof(rules[i]));
+        rules[i].used = 1;
+        rules[i].system = system;
+        rules[i].dev = dev;
+        rules[i].inum = inum;
+        safestrcpy(rules[i].name, path, KS_NAME);
+        r = 0;
+        break;
+      }
+    }
+  }
+  release(&kslock);
+  return r;
+}
+
+// Called once at boot, after the file system is ready.
+void
+kshield_protect_system(void)
+{
+  static char *sys[] = {
+    "init", "login", "sh", "kshield", "cat", "echo", "ls", "rm", "ln",
+    "mkdir", "kill", "grep", "wc",
+  };
+  for (int i = 0; i < NELEM(sys); i++)
+    addrule(sys[i], 1);
+}
+
 // ks_login(name, password): the only way to gain an identity.
 uint64
 sys_ks_login(void)
@@ -57,6 +166,7 @@ sys_ks_login(void)
   if (u >= 0 && strncmp(users[u].pass, pass, KS_NAME) != 0)
     u = -1;
   release(&kslock);
+  ks_log("login", name, u >= 0);
   if (u < 0)
     return -1;
   myproc()->uid = u;
@@ -76,4 +186,200 @@ sys_ks_whoami(void)
   if (copyout(p->pagetable, p->sz, addr, users[p->uid].name, KS_NAME) < 0)
     return -1;
   return users[p->uid].role;
+}
+
+uint64
+sys_ks_useradd(void)
+{
+  char name[KS_NAME], pass[KS_NAME];
+  int role, r = -1;
+
+  if (argstr(0, name, KS_NAME) < 0 || argstr(1, pass, KS_NAME) < 0)
+    return -1;
+  argint(2, &role);
+  if (need_admin("useradd") < 0)
+    return -1;
+  if (name[0] == 0 || (role != KS_ADMIN && role != KS_EMPLOYEE))
+    return -1;
+  acquire(&kslock);
+  if (finduser(name) < 0) {
+    for (int i = 0; i < KS_MAXUSER; i++) {
+      if (!users[i].used) {
+        users[i].used = 1;
+        users[i].role = role;
+        safestrcpy(users[i].name, name, KS_NAME);
+        safestrcpy(users[i].pass, pass, KS_NAME);
+        r = 0;
+        break;
+      }
+    }
+  }
+  release(&kslock);
+  ks_log("useradd", name, r == 0);
+  return r;
+}
+
+uint64
+sys_ks_setrole(void)
+{
+  char name[KS_NAME];
+  int role, u;
+
+  if (argstr(0, name, KS_NAME) < 0)
+    return -1;
+  argint(1, &role);
+  if (need_admin("setrole") < 0)
+    return -1;
+  if (role != KS_ADMIN && role != KS_EMPLOYEE)
+    return -1;
+  acquire(&kslock);
+  u = finduser(name);
+  if (u > 0)                   // the built-in admin cannot be demoted
+    users[u].role = role;
+  release(&kslock);
+  ks_log("setrole", name, u > 0);
+  return u > 0 ? 0 : -1;
+}
+
+uint64
+sys_ks_protect(void)
+{
+  char path[MAXPATH];
+  int r;
+
+  if (argstr(0, path, MAXPATH) < 0 || need_admin("protect") < 0)
+    return -1;
+  r = addrule(path, 0);
+  ks_log("protect", path, r == 0);
+  return r;
+}
+
+uint64
+sys_ks_unprotect(void)
+{
+  char path[MAXPATH];
+  uint dev, inum;
+  int r = -1;
+
+  if (argstr(0, path, MAXPATH) < 0 || need_admin("unprotect") < 0)
+    return -1;
+  if (lookup(path, &dev, &inum) == 0) {
+    acquire(&kslock);
+    struct ks_rule *rule = findrule(dev, inum);
+    if (rule && !rule->system) {
+      rule->used = 0;
+      r = 0;
+    }
+    release(&kslock);
+  }
+  ks_log("unprotect", path, r == 0);
+  return r;
+}
+
+// Shared by grant and revoke.
+static int
+change_perm(int grant)
+{
+  char name[KS_NAME], path[MAXPATH];
+  int perm, u, r = -1;
+  uint dev, inum;
+  char *action = grant ? "grant" : "revoke";
+
+  if (argstr(0, name, KS_NAME) < 0 || argstr(1, path, MAXPATH) < 0)
+    return -1;
+  argint(2, &perm);
+  if (need_admin(action) < 0)
+    return -1;
+  if (perm != KS_READ && perm != KS_WRITE && perm != KS_DELETE)
+    return -1;
+  if (lookup(path, &dev, &inum) == 0) {
+    acquire(&kslock);
+    u = finduser(name);
+    struct ks_rule *rule = findrule(dev, inum);
+    if (u >= 0 && rule && !rule->system) {
+      if (grant)
+        rule->perm[u] |= perm;
+      else
+        rule->perm[u] &= ~perm;
+      r = 0;
+    }
+    release(&kslock);
+  }
+  ks_log(action, path, r == 0);
+  return r;
+}
+
+uint64
+sys_ks_grant(void)
+{
+  return change_perm(1);
+}
+
+uint64
+sys_ks_revoke(void)
+{
+  return change_perm(0);
+}
+
+// ks_status(index, info): fill in row `index`; return -1 past the end.
+uint64
+sys_ks_status(void)
+{
+  int want, n = 0, found = 0;
+  uint64 addr;
+  struct ks_info info;
+  struct proc *p = myproc();
+
+  argint(0, &want);
+  argaddr(1, &addr);
+  if (need_admin("status") < 0)
+    return -1;
+  memset(&info, 0, sizeof(info));
+  acquire(&kslock);
+  for (int i = 0; i < KS_MAXRULE && !found; i++) {
+    if (!rules[i].used || rules[i].system)
+      continue;
+    for (int u = 0; u < KS_MAXUSER; u++) {
+      if (!users[u].used)
+        continue;
+      if (n++ == want) {
+        safestrcpy(info.file, rules[i].name, KS_NAME);
+        safestrcpy(info.user, users[u].name, KS_NAME);
+        info.perm = users[u].role == KS_ADMIN
+                    ? KS_READ | KS_WRITE | KS_DELETE : rules[i].perm[u];
+        found = 1;
+        break;
+      }
+    }
+  }
+  release(&kslock);
+  if (!found || copyout(p->pagetable, p->sz, addr, (char *)&info, sizeof(info)) < 0)
+    return -1;
+  return 0;
+}
+
+// ks_audit(index, event): copy the index-th oldest log entry.
+uint64
+sys_ks_audit(void)
+{
+  int i, first;
+  uint64 addr;
+  struct ks_event e;
+  struct proc *p = myproc();
+
+  argint(0, &i);
+  argaddr(1, &addr);
+  if (need_admin("audit") < 0)
+    return -1;
+  acquire(&kslock);
+  first = nevents > KS_MAXLOG ? nevents - KS_MAXLOG : 0;
+  if (i < 0 || first + i >= nevents) {
+    release(&kslock);
+    return -1;
+  }
+  e = events[(first + i) % KS_MAXLOG];
+  release(&kslock);
+  if (copyout(p->pagetable, p->sz, addr, (char *)&e, sizeof(e)) < 0)
+    return -1;
+  return 0;
 }

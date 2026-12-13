@@ -23,3 +23,11 @@
 #define SYS_sync   22
 #define SYS_ks_login     23
 #define SYS_ks_whoami    24
+#define SYS_ks_useradd   25
+#define SYS_ks_setrole   26
+#define SYS_ks_protect   27
+#define SYS_ks_unprotect 28
+#define SYS_ks_grant     29
+#define SYS_ks_revoke    30
+#define SYS_ks_status    31
+#define SYS_ks_audit     32
