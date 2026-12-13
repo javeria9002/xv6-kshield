@@ -1,4 +1,4 @@
-// clang-format off
+// clang-format offnano kernel/defs.h
 struct buf;
 struct context;
 struct file;
@@ -187,6 +187,7 @@ void            kshield_init(void);
 void            kshield_protect_system(void);
 int             ks_check(struct inode*, int);
 void            ks_forget(uint, uint);
+int             ks_maykill(int, int);
 
 // number of elements in fixed-size array
 #define NELEM(x) (sizeof(x) / sizeof((x)[0]))

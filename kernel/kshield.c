@@ -431,3 +431,15 @@ sys_ks_audit(void)
     return -1;
   return 0;
 }
+
+// May the current process kill process `pid`, which belongs to `owner`?
+int
+ks_maykill(int pid, int owner)
+{
+  int ok = pid != 1 && (isadmin() || owner == myproc()->uid);
+  if (!ok) {
+    ks_log("kill", pid == 1 ? "init" : "process", 0);
+    printk("K-SHIELD: ACCESS DENIED (kill %d)\n", pid);
+  }
+  return ok;
+}
