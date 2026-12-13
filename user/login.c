@@ -21,7 +21,9 @@ main(void)
 
   for (;;) {
     readline("K-SHIELD login: ", name, sizeof(name));
+    ks_hide(1);
     readline("Password: ", pass, sizeof(pass));
+    ks_hide(0);
     if (ks_login(name, pass) == 0)
       break;
     printf("Login failed\n");

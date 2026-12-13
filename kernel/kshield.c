@@ -443,3 +443,14 @@ ks_maykill(int pid, int owner)
   }
   return ok;
 }
+
+// ks_hide(on): hide what is typed behind * characters.
+uint64
+sys_ks_hide(void)
+{
+  int on;
+
+  argint(0, &on);
+  consolehide(on);
+  return 0;
+}

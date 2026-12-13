@@ -116,6 +116,8 @@ extern uint64 sys_ks_revoke(void);
 extern uint64 sys_ks_status(void);
 extern uint64 sys_ks_audit(void);
 
+extern uint64 sys_ks_hide(void);
+
 // An array mapping syscall numbers from syscall.h
 // to the function that handles the system call.
 static uint64 (*syscalls[])(void) = {
@@ -152,6 +154,7 @@ static uint64 (*syscalls[])(void) = {
   [SYS_ks_revoke]    = sys_ks_revoke,
   [SYS_ks_status]    = sys_ks_status,
   [SYS_ks_audit]     = sys_ks_audit,
+  [SYS_ks_hide] = sys_ks_hide,
   // clang-format on
 };
 

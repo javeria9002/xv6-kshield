@@ -31,3 +31,4 @@
 #define SYS_ks_revoke    30
 #define SYS_ks_status    31
 #define SYS_ks_audit     32
+#define SYS_ks_hide      33

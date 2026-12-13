@@ -53,3 +53,4 @@ entry("ks_grant");
 entry("ks_revoke");
 entry("ks_status");
 entry("ks_audit");
+entry("ks_hide");

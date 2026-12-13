@@ -53,6 +53,7 @@ struct {
   uint r; // Read index
   uint w; // Write index
   uint e; // Edit index
+  int hide; // K-SHIELD: 1 while a password is typed
 } cons;
 
 //
@@ -171,7 +172,7 @@ consoleintr(int c)
       c = (c == '\r') ? '\n' : c;
 
       // echo back to the user.
-      consputc(c);
+      consputc(cons.hide && c != '\n' ? '*' : c);
 
       // store for consumption by consoleread().
       cons.buf[cons.e++ % INPUT_BUF_SIZE] = c;
@@ -186,6 +187,15 @@ consoleintr(int c)
     break;
   }
 
+  release(&cons.lock);
+}
+
+// K-SHIELD: show typed characters as * (on = 1) or normally (on = 0).
+void
+consolehide(int on)
+{
+  acquire(&cons.lock);
+  cons.hide = on;
   release(&cons.lock);
 }
 

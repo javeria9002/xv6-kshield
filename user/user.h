@@ -40,6 +40,7 @@ struct ks_info;
 struct ks_event;
 int ks_status(int, struct ks_info *);
 int ks_audit(int, struct ks_event *);
+int ks_hide(int);
 
 // ulib.c
 int stat(const char *, struct stat *);
