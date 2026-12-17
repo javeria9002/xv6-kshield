@@ -5,7 +5,7 @@
 
 K-SHIELD adds users, login, roles and per-file permissions to the xv6 teaching operating system (RISC-V). Every permission decision is made inside the kernel, so user programs cannot skip it.
 
-Built by Javeria Waheed Mirza for an Operating Systems lab project. Based on [mit-pdos/xv6-riscv](https://github.com/mit-pdos/xv6-riscv) (starting commit `fa2ddcb`).
+Based on [mit-pdos/xv6-riscv](https://github.com/mit-pdos/xv6-riscv) (starting commit `fa2ddcb`).
 
 ## Features
 
